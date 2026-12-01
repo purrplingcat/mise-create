@@ -1,0 +1,41 @@
+# {{PROJECT_NAME}}
+
+Fullstack Nuxt (`frontend/`) + Python `uv` (`backend/`) project managed with [mise](https://mise.jdx.dev/) and [just](https://just.systems/).
+
+## Layout
+
+- `frontend/` — Nuxt application (Node.js + Yarn)
+- `backend/` — Python service managed with `uv` (venv at `backend/.venv`)
+
+## Quick Start
+
+```bash
+# Activate environment (Linux / macOS)
+source bin/activate
+mise run bootstrap
+```
+
+Without shell activation (or on CI / Windows):
+
+```bash
+./bin/mise install && ./bin/mise run bootstrap          # Linux / macOS
+.\bin\mise.cmd install; .\bin\mise.cmd run bootstrap    # Windows
+```
+
+## Common Commands
+
+| Command | Description |
+| --- | --- |
+| `just` | List available recipes |
+| `just setup` | Install both frontend (`yarn`) and backend (`uv sync`) dependencies |
+| `just dev` | Run frontend and backend dev servers in parallel (`mise run dev`) |
+| `just dev-frontend` | Run only the Nuxt frontend dev server |
+| `just dev-backend` | Run only the Python backend dev server (`uvicorn`) |
+| `just test` | Run both frontend and backend test suites (`test-frontend`, `test-backend`) |
+| `just lint` | Run linters across frontend (`yarn lint`) and backend (`ruff`) |
+| `just build` | Build both frontend and backend for the active `MISE_ENV` |
+
+## Configuration
+
+- Put local environment variables (`NUXT_PUBLIC_API_BASE`, `BACKEND_PORT`, `DATABASE_URL`, secrets) in `.env` and personal overrides in `mise.local.toml` (both gitignored).
+- Agent instructions live in [AGENTS.md](AGENTS.md) and [.agents/skills/mise-env/SKILL.md](.agents/skills/mise-env/SKILL.md).

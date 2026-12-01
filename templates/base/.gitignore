@@ -1,0 +1,8 @@
+.vscode/mise-tools/
+.cache/
+
+.env
+.env.*
+
+*.tmp
+*.local.toml

@@ -1,0 +1,35 @@
+# {{PROJECT_NAME}}
+
+Python + [uv](https://docs.astral.sh/uv/) project managed with [mise](https://mise.jdx.dev/) and [just](https://just.systems/).
+
+## Quick Start
+
+```bash
+# Activate environment (Linux / macOS; auto-creates & activates .venv)
+source bin/activate
+mise run bootstrap
+```
+
+Without shell activation (or on CI / Windows):
+
+```bash
+./bin/mise install && ./bin/mise run bootstrap          # Linux / macOS
+.\bin\mise.cmd install; .\bin\mise.cmd run bootstrap    # Windows
+```
+
+## Common Commands
+
+| Command | Description |
+| --- | --- |
+| `just` | List available recipes |
+| `just setup` | Sync dependencies into `.venv` (`uv sync`) |
+| `just dev` | Run the application (`uv run python -m app`) |
+| `just test` | Run tests (`uv run pytest`) |
+| `just lint` | Run linter checks (`uv run ruff check .`) |
+| `just build` | Build distribution artifacts (`uv build`) |
+
+## Configuration
+
+- `mise.toml` automatically creates and activates `.venv` via `_.python.venv`.
+- Put local environment variables and secrets in `.env` and personal overrides in `mise.local.toml` (both gitignored).
+- Agent instructions live in [AGENTS.md](AGENTS.md) and [.agents/skills/mise-env/SKILL.md](.agents/skills/mise-env/SKILL.md).

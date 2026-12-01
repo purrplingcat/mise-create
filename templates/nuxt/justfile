@@ -1,0 +1,38 @@
+set windows-shell := ["powershell.exe", "-NoLogo", "-Command"]
+
+_default:
+    @just --list
+
+# Prepare & install project dependencies
+setup:
+    yarn install
+    yarn nuxt prepare
+
+# Regenerate Nuxt .nuxt/ types and config
+prepare:
+    yarn nuxt prepare
+
+# Run the Nuxt development server
+dev:
+    yarn dev
+
+# Run tests
+test:
+    yarn test
+
+# Run linter
+lint:
+    yarn lint
+
+# Run Nuxt TypeScript typecheck
+typecheck:
+    yarn nuxt typecheck
+
+# Build the Nuxt app for the active MISE_ENV
+build:
+    @echo "Building Nuxt for MISE_ENV={{ env('MISE_ENV', 'default') }} (NODE_ENV={{ env('NODE_ENV', 'development') }})"
+    yarn build
+
+# Preview the production build locally
+preview:
+    yarn preview

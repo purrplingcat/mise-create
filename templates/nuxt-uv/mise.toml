@@ -1,0 +1,28 @@
+[env]
+MISE_ENV = "dev"
+NODE_ENV = "development"
+_.python.venv = { path = "backend/.venv", create = true }
+
+[tools]
+just = "1.59.0"
+node = "22"
+yarn = "4"
+python = "3.13"
+uv = "latest"
+
+[tasks.bootstrap]
+description = "Install frontend (Nuxt/Yarn) and backend (Python/uv) dependencies"
+run = "just setup"
+alias = ["s", "setup"]
+
+[tasks.dev-frontend]
+description = "Run Nuxt frontend dev server"
+run = "just dev-frontend"
+
+[tasks.dev-backend]
+description = "Run Python backend dev server"
+run = "just dev-backend"
+
+[tasks.dev]
+description = "Run frontend and backend dev servers in parallel"
+depends = ["dev-backend", "dev-frontend"]

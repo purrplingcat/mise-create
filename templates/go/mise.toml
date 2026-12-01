@@ -1,0 +1,11 @@
+[env]
+MISE_ENV = "dev"
+
+[tools]
+just = "1.59.0"
+go = "1.24"
+
+[tasks.bootstrap]
+description = "Download Go module dependencies"
+run = "just setup"
+alias = ["s", "setup"]

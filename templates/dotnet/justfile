@@ -1,0 +1,35 @@
+set windows-shell := ["powershell.exe", "-NoLogo", "-Command"]
+
+configuration := if env('MISE_ENV', 'dev') == 'prod' { 'Release' } else { 'Debug' }
+
+_default:
+    @just --list
+
+# Restore .NET NuGet packages
+setup:
+    dotnet restore
+
+# Restore local .NET CLI tools (if using .config/dotnet-tools.json)
+tools:
+    dotnet tool restore
+
+# Run the application with hot reload
+dev:
+    dotnet watch run
+
+# Run tests
+test:
+    dotnet test
+
+# Check code formatting
+lint:
+    dotnet format --verify-no-changes
+
+# Build the solution/project for the active MISE_ENV (Debug or Release)
+build:
+    @echo "Building .NET ({{ configuration }}) for MISE_ENV={{ env('MISE_ENV', 'dev') }}"
+    dotnet build -c {{ configuration }}
+
+# Clean build artifacts
+clean:
+    dotnet clean

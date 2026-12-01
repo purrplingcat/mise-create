@@ -1,0 +1,789 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+# Resolve symlinks so this script works when installed as ~/.local/bin/mise-create
+resolve_script_file() {
+  local src="${BASH_SOURCE[0]}"
+  while [ -L "$src" ]; do
+    local dir
+    dir="$(cd -P "$(dirname "$src")" && pwd)"
+    src="$(readlink "$src")"
+    case "$src" in
+      /*) ;;
+      *) src="$dir/$src" ;;
+    esac
+  done
+  local final_dir
+  final_dir="$(cd -P "$(dirname "$src")" && pwd)"
+  printf '%s/%s\n' "$final_dir" "$(basename "$src")"
+}
+
+SCRIPT_FILE="$(resolve_script_file)"
+REPO_DIR="$(cd -P "$(dirname "$SCRIPT_FILE")/.." && pwd)"
+TEMPLATES_DIR="$REPO_DIR/templates"
+SKILLS_DIR="$REPO_DIR/skills"
+MANIFEST_NAME="mise-template.toml"
+PROG_NAME="$(basename "$0")"
+
+FROM="base"
+CLI_EXTENDS=""
+DRY_RUN=0
+VERBOSE=0
+FORCE=0
+GIT_INIT=0
+INSTALL_MODE=0
+INSTALL_PATH="${HOME}/.local/bin/mise-create"
+INSTALL_SKILLS_MODE=0
+INSTALL_SKILLS_DIR=""
+NO_SKILLS=0
+TARGET_DIR=""
+EXEC_ARGS=()
+
+CLEANUP_DIRS=()
+cleanup() {
+  local d
+  for d in "${CLEANUP_DIRS[@]+"${CLEANUP_DIRS[@]}"}"; do
+    [ -n "$d" ] && rm -rf "$d"
+  done
+}
+trap cleanup EXIT
+
+usage() {
+  cat <<EOF
+Usage:
+  $PROG_NAME [OPTIONS] <target-dir> [-- <command...>]
+  $PROG_NAME --list
+  $PROG_NAME --install [path] [--no-skills]
+  $PROG_NAME --install-skills [dir]
+
+Create a new project or safely retrofit an existing project from a template.
+Existing files are never overwritten unless --force is passed; .gitignore is
+merged non-destructively. Pass '-- <command...>' to run any scaffolder (e.g.
+nuxi, dotnet new, uv init, go mod init) inside the new project's mise
+environment in one step.
+
+Template inheritance ($MANIFEST_NAME):
+  - If a template/repo contains '$MANIFEST_NAME' with 'extends = "<parent>"',
+    the parent chain is resolved and applied automatically (child overrides parent).
+  - If '$MANIFEST_NAME' is absent (or has no 'extends'), the source is treated
+    as a standalone / from-scratch template (nothing from 'base' is mixed in).
+  - '$MANIFEST_NAME' itself is never copied into the target project.
+
+Options:
+      --from <source>      Built-in template from templates/ (e.g. base, nuxt, nuxt-uv, dotnet),
+                           local directory, or remote Git/GitHub source (default: base)
+      --extends <source>   Explicitly append a parent template if the chain ends standalone
+  -l, --list               List available built-in templates and exit
+  -n, --dry-run            Show planned actions without modifying files
+  -v, --verbose            Show per-layer file copy/render/merge details
+  -f, --force              Overwrite existing files in <target-dir>
+      --git-init           Run 'git init' if <target-dir> is not a git repository
+      --install [path]     Install CLI symlink (default: ~/.local/bin/mise-create) and global skills
+      --install-skills [d] Install global agent skills (default: ~/.agents, ~/.claude, ~/.copilot)
+      --no-skills          With --install, skip installing global agent skills
+  -h, --help               Show this help message
+
+Remote source formats (for --from, --extends, and 'extends' in $MANIFEST_NAME):
+  gh:owner/repo                        GitHub shorthand (also github:, gl:, gitlab:, cb:, codeberg:)
+  gh:owner/repo//path/to/template      Subdirectory inside a remote repo
+  gh:owner/repo//path/to/template#v1.0 Specific branch, tag, or commit
+  https://github.com/owner/repo.git    Any Git URL (https://, ssh://, git@host:..., file://)
+
+Examples:
+  ./scripts/mise-create --install
+  mise-create --list
+  mise-create --git-init ~/projects/my-app
+  mise-create --from nuxt --git-init ~/projects/my-nuxt-app
+  mise-create --from dotnet --git-init ~/projects/my-api -- dotnet new webapi
+  mise-create --from python-uv ~/projects/my-lib -- uv init --lib --no-readme
+  mise-create --from gh:user/my-template --git-init ~/projects/custom-app
+  mise-create --from gh:user/bare-overlay --extends base ~/projects/layered-app
+  mise-create --dry-run ~/projects/existing-repo
+  mise-create --from python-uv .
+EOF
+}
+
+# Read a simple top-level string key (key = "value" or key = 'value') from mise-template.toml
+read_manifest_field() {
+  local file="$1"
+  local key="$2"
+  [ -f "$file" ] || return 0
+  local line val
+  while IFS= read -r line || [ -n "$line" ]; do
+    # Strip leading whitespace
+    line="${line#"${line%%[![:space:]]*}"}"
+    case "$line" in
+      ""|\#*|\[*) continue ;;
+    esac
+    if [[ "$line" =~ ^${key}[[:space:]]*=[[:space:]]*\"([^\"]*)\" ]]; then
+      printf '%s\n' "${BASH_REMATCH[1]}"
+      return 0
+    elif [[ "$line" =~ ^${key}[[:space:]]*=[[:space:]]*\'([^\']*)\' ]]; then
+      printf '%s\n' "${BASH_REMATCH[1]}"
+      return 0
+    fi
+  done < "$file"
+}
+
+list_templates() {
+  echo "Available templates:"
+  local dir name desc
+  # Print 'base' first if present
+  if [ -d "$TEMPLATES_DIR/base" ]; then
+    desc="$(read_manifest_field "$TEMPLATES_DIR/base/$MANIFEST_NAME" "description")"
+    printf '  %-14s %s\n' "base" "${desc:-Base template}"
+  fi
+  for dir in "$TEMPLATES_DIR"/*/; do
+    [ -d "$dir" ] || continue
+    name="$(basename "$dir")"
+    [ "$name" = "base" ] && continue
+    if [ -f "$dir/$MANIFEST_NAME" ] || [ -f "$dir/mise.toml" ]; then
+      desc="$(read_manifest_field "$dir/$MANIFEST_NAME" "description")"
+      printf '  %-14s %s\n' "$name" "${desc:-$name}"
+    fi
+  done
+}
+
+is_remote_spec() {
+  case "$1" in
+    gh:*|github:*|gl:*|gitlab:*|cb:*|codeberg:*|https://*/*|http://*/*|ssh://*/*|git://*/*|file://*/*|git@*:*)
+      return 0
+      ;;
+    *)
+      return 1
+      ;;
+  esac
+}
+
+# Fetch a remote Git/GitHub source into a temporary directory. Sets RESOLVED_DIR.
+fetch_remote_source() {
+  local raw="$1"
+  local spec="$raw"
+  local ref=""
+  local subpath=""
+  local url=""
+
+  if ! command -v git >/dev/null 2>&1; then
+    echo "Error: 'git' is required to fetch remote source '$raw'" >&2
+    exit 1
+  fi
+
+  if [[ "$spec" == *"#"* ]]; then
+    ref="${spec#*#}"
+    spec="${spec%%#*}"
+  fi
+
+  case "$spec" in
+    gh:*|github:*|gl:*|gitlab:*|cb:*|codeberg:*)
+      local host="" rest=""
+      case "$spec" in
+        gh:*)       host="github.com";   rest="${spec#gh:}" ;;
+        github:*)   host="github.com";   rest="${spec#github:}" ;;
+        gl:*)       host="gitlab.com";   rest="${spec#gl:}" ;;
+        gitlab:*)   host="gitlab.com";   rest="${spec#gitlab:}" ;;
+        cb:*)       host="codeberg.org"; rest="${spec#cb:}" ;;
+        codeberg:*) host="codeberg.org"; rest="${spec#codeberg:}" ;;
+      esac
+
+      if [[ "$rest" == *"//"* ]]; then
+        subpath="${rest#*//}"
+        rest="${rest%%//*}"
+      fi
+
+      local owner repo extra
+      IFS='/' read -r owner repo extra <<< "$rest"
+      if [ -z "${owner:-}" ] || [ -z "${repo:-}" ]; then
+        echo "Error: invalid remote shorthand '$raw' (expected <prefix>:owner/repo)" >&2
+        exit 1
+      fi
+      repo="${repo%.git}"
+      if [ -n "${extra:-}" ] && [ -z "$subpath" ]; then
+        subpath="$extra"
+      fi
+      url="https://${host}/${owner}/${repo}.git"
+      ;;
+
+    https://*/*|http://*/*|ssh://*/*|git://*/*|file://*/*)
+      local scheme="${spec%%://*}"
+      local after="${spec#*://}"
+      if [[ "$after" == *"//"* ]]; then
+        subpath="${after#*//}"
+        after="${after%%//*}"
+      fi
+      url="${scheme}://${after}"
+      ;;
+
+    git@*:*)
+      if [[ "$spec" == *"//"* ]]; then
+        subpath="${spec#*//}"
+        spec="${spec%%//*}"
+      fi
+      url="$spec"
+      ;;
+
+    *)
+      echo "Error: unsupported remote source '$raw'" >&2
+      exit 1
+      ;;
+  esac
+
+  local tmp_clone
+  tmp_clone="$(mktemp -d)"
+  CLEANUP_DIRS+=("$tmp_clone")
+
+  echo "Fetching remote source: $url${ref:+ ($ref)}${subpath:+ -> $subpath}" >&2
+
+  if [ -n "$ref" ]; then
+    if ! git clone --depth 1 --branch "$ref" --quiet "$url" "$tmp_clone" 2>/dev/null; then
+      git clone --no-checkout --depth 1 --quiet "$url" "$tmp_clone"
+      git -C "$tmp_clone" fetch --depth 1 --quiet origin "$ref"
+      git -C "$tmp_clone" checkout --quiet FETCH_HEAD
+    fi
+  else
+    git clone --depth 1 --quiet "$url" "$tmp_clone"
+  fi
+
+  local resolved="$tmp_clone"
+  if [ -n "$subpath" ]; then
+    subpath="${subpath#/}"
+    case "/$subpath/" in
+      */../*)
+        echo "Error: invalid subpath '$subpath' in '$raw'" >&2
+        exit 1
+        ;;
+    esac
+    if [ ! -d "$tmp_clone/$subpath" ]; then
+      echo "Error: subpath '$subpath' not found in '$url'" >&2
+      exit 1
+    fi
+    resolved="$(cd -P "$tmp_clone/$subpath" && pwd)"
+  fi
+
+  RESOLVED_DIR="$resolved"
+}
+
+# Resolve a source spec (built-in template name, relative/local dir, or remote URL) into RESOLVED_DIR.
+resolve_source() {
+  local spec="$1"
+  local relative_to="${2:-}"
+  RESOLVED_DIR=""
+
+  if [ -d "$TEMPLATES_DIR/$spec" ] && { [ -f "$TEMPLATES_DIR/$spec/$MANIFEST_NAME" ] || [ -f "$TEMPLATES_DIR/$spec/mise.toml" ]; }; then
+    RESOLVED_DIR="$(cd -P "$TEMPLATES_DIR/$spec" && pwd)"
+    return
+  fi
+
+  if [ -n "$relative_to" ] && [[ "$spec" == ./* || "$spec" == ../* ]] && [ -d "$relative_to/$spec" ]; then
+    RESOLVED_DIR="$(cd -P "$relative_to/$spec" && pwd)"
+    return
+  fi
+
+  if [ -d "$spec" ]; then
+    RESOLVED_DIR="$(cd -P "$spec" && pwd)"
+    return
+  fi
+
+  if is_remote_spec "$spec"; then
+    fetch_remote_source "$spec"
+    return
+  fi
+
+  echo "Error: unknown template, directory, or remote source '$spec'" >&2
+  list_templates >&2
+  exit 1
+}
+
+while [ $# -gt 0 ]; do
+  case "$1" in
+    --from)
+      [ $# -ge 2 ] || { echo "Error: --from requires a preset name, directory, or remote URL" >&2; exit 1; }
+      FROM="$2"
+      shift 2
+      ;;
+    --extends)
+      [ $# -ge 2 ] || { echo "Error: --extends requires a preset name, directory, or remote URL" >&2; exit 1; }
+      CLI_EXTENDS="$2"
+      shift 2
+      ;;
+    -l|--list)
+      list_templates
+      exit 0
+      ;;
+    -n|--dry-run)
+      DRY_RUN=1
+      shift
+      ;;
+    -v|--verbose)
+      VERBOSE=1
+      shift
+      ;;
+    -f|--force)
+      FORCE=1
+      shift
+      ;;
+    --git-init)
+      GIT_INIT=1
+      shift
+      ;;
+    --install)
+      INSTALL_MODE=1
+      if [ $# -ge 2 ] && [[ "$2" != -* ]]; then
+        INSTALL_PATH="$2"
+        shift 2
+      else
+        shift
+      fi
+      ;;
+    --install-skills)
+      INSTALL_SKILLS_MODE=1
+      if [ $# -ge 2 ] && [[ "$2" != -* ]]; then
+        INSTALL_SKILLS_DIR="$2"
+        shift 2
+      else
+        shift
+      fi
+      ;;
+    --no-skills)
+      NO_SKILLS=1
+      shift
+      ;;
+    -h|--help)
+      usage
+      exit 0
+      ;;
+    --)
+      shift
+      EXEC_ARGS=("$@")
+      break
+      ;;
+    -*)
+      echo "Error: unknown option '$1'" >&2
+      usage >&2
+      exit 1
+      ;;
+    *)
+      if [ -n "$TARGET_DIR" ]; then
+        echo "Error: multiple target directories provided" >&2
+        exit 1
+      fi
+      TARGET_DIR="$1"
+      shift
+      ;;
+  esac
+done
+
+install_skills() {
+  if [ ! -d "$SKILLS_DIR" ]; then
+    return
+  fi
+
+  local skill_targets=()
+  if [ -n "$INSTALL_SKILLS_DIR" ]; then
+    skill_targets=("$INSTALL_SKILLS_DIR")
+  else
+    skill_targets=(
+      "${HOME}/.agents/skills"
+      "${HOME}/.claude/skills"
+      "${HOME}/.copilot/skills"
+    )
+  fi
+
+  local seen_real=$'\n'
+  local target_dir real_dir skill_dir skill_name dst
+
+  for target_dir in "${skill_targets[@]}"; do
+    if [ -d "$target_dir" ]; then
+      real_dir="$(cd -P "$target_dir" && pwd)"
+      case "$seen_real" in
+        *$'\n'"$real_dir"$'\n'*)
+          echo "Skipped skill dir (already linked): $target_dir -> $real_dir"
+          continue
+          ;;
+      esac
+      seen_real+="$real_dir"$'\n'
+    fi
+
+    for skill_dir in "$SKILLS_DIR"/*/; do
+      [ -f "$skill_dir/SKILL.md" ] || continue
+      skill_dir="${skill_dir%/}"
+      skill_name="$(basename "$skill_dir")"
+      dst="$target_dir/$skill_name"
+
+      if [ -e "$dst" ] && [ ! -L "$dst" ] && [ "$FORCE" -eq 0 ]; then
+        echo "Skipped skill (existing real directory): $dst"
+        continue
+      fi
+
+      if [ "$DRY_RUN" -eq 1 ]; then
+        echo "[dry-run] mkdir -p $target_dir"
+        echo "[dry-run] ln -sfn $skill_dir $dst"
+      else
+        mkdir -p "$target_dir"
+        if [ -e "$dst" ] && [ ! -L "$dst" ]; then
+          rm -rf "$dst"
+        fi
+        ln -sfn "$skill_dir" "$dst"
+        echo "Installed skill: $dst -> $skill_dir"
+      fi
+    done
+
+    if [ "$DRY_RUN" -eq 0 ] && [ -d "$target_dir" ]; then
+      real_dir="$(cd -P "$target_dir" && pwd)"
+      seen_real+="$real_dir"$'\n'
+    fi
+  done
+}
+
+install_cli() {
+  local bin_dir
+  bin_dir="$(dirname "$INSTALL_PATH")"
+  if [ "$DRY_RUN" -eq 1 ]; then
+    echo "[dry-run] mkdir -p $bin_dir"
+    echo "[dry-run] ln -sfn $SCRIPT_FILE $INSTALL_PATH"
+  else
+    mkdir -p "$bin_dir"
+    ln -sfn "$SCRIPT_FILE" "$INSTALL_PATH"
+    echo "Installed CLI:   $INSTALL_PATH -> $SCRIPT_FILE"
+  fi
+
+  if [ "$NO_SKILLS" -eq 0 ]; then
+    install_skills
+  fi
+
+  if [ "$DRY_RUN" -eq 0 ]; then
+    case ":${PATH:-}:" in
+      *":$bin_dir:"*)
+        echo ""
+        echo "Ready! Run '$(basename "$INSTALL_PATH") --help' from any directory."
+        ;;
+      *)
+        echo ""
+        echo "Note: '$bin_dir' is not currently in your PATH. Add it to ~/.bashrc or ~/.zshrc:"
+        echo "  export PATH=\"$bin_dir:\$PATH\""
+        ;;
+    esac
+  fi
+}
+
+if [ "$INSTALL_MODE" -eq 1 ]; then
+  install_cli
+  exit 0
+fi
+
+if [ "$INSTALL_SKILLS_MODE" -eq 1 ]; then
+  install_skills
+  exit 0
+fi
+
+if [ -z "$TARGET_DIR" ]; then
+  usage >&2
+  exit 1
+fi
+
+# Build the template inheritance chain by following 'extends' in mise-template.toml
+LAYER_DIRS=()
+LAYER_LABELS=()
+CHAIN_SEEN=$'\n'
+MAX_DEPTH=10
+
+build_chain() {
+  local spec="$1"
+  local rel_base=""
+  local depth=0
+  local parent=""
+
+  while [ -n "$spec" ]; do
+    depth=$((depth + 1))
+    if [ "$depth" -gt "$MAX_DEPTH" ]; then
+      echo "Error: template inheritance depth exceeded limit ($MAX_DEPTH)" >&2
+      exit 1
+    fi
+
+    resolve_source "$spec" "$rel_base"
+
+    case "$CHAIN_SEEN" in
+      *$'\n'"$RESOLVED_DIR"$'\n'*)
+        echo "Error: circular template inheritance detected at '$spec' ($RESOLVED_DIR)" >&2
+        exit 1
+        ;;
+    esac
+    CHAIN_SEEN+="$RESOLVED_DIR"$'\n'
+
+    LAYER_DIRS+=("$RESOLVED_DIR")
+    LAYER_LABELS+=("$spec")
+
+    parent="$(read_manifest_field "$RESOLVED_DIR/$MANIFEST_NAME" "extends")"
+    rel_base="$RESOLVED_DIR"
+
+    if [ -n "$parent" ] && [ "$parent" != "none" ]; then
+      spec="$parent"
+    elif [ -n "$CLI_EXTENDS" ]; then
+      spec="$CLI_EXTENDS"
+      CLI_EXTENDS=""
+      rel_base=""
+    else
+      spec=""
+    fi
+  done
+}
+
+build_chain "$FROM"
+
+# Resolve target directory (create if needed unless dry-run)
+if [ -d "$TARGET_DIR" ]; then
+  TARGET_ABS="$(cd "$TARGET_DIR" && pwd)"
+else
+  if [ "$DRY_RUN" -eq 1 ]; then
+    mkdir_parent="$(dirname "$TARGET_DIR")"
+    if [ -d "$mkdir_parent" ]; then
+      TARGET_ABS="$(cd "$mkdir_parent" && pwd)/$(basename "$TARGET_DIR")"
+    else
+      TARGET_ABS="$TARGET_DIR"
+    fi
+    echo "[dry-run] mkdir -p $TARGET_ABS"
+  else
+    mkdir -p "$TARGET_DIR"
+    TARGET_ABS="$(cd "$TARGET_DIR" && pwd)"
+  fi
+fi
+
+if [ "$TARGET_ABS" = "$REPO_DIR" ]; then
+  echo "Error: target directory cannot be the mise-env repository itself" >&2
+  exit 1
+fi
+for layer_dir in "${LAYER_DIRS[@]}"; do
+  if [ "$TARGET_ABS" = "$layer_dir" ]; then
+    echo "Error: target directory cannot be one of the template source directories" >&2
+    exit 1
+  fi
+done
+
+PROJECT_NAME="$(basename "$TARGET_ABS")"
+SEEN=$'\n'
+COPIED=()
+SKIPPED=()
+MERGED=()
+
+is_seen() {
+  case "$SEEN" in
+    *$'\n'"$1"$'\n'*) return 0 ;;
+    *) return 1 ;;
+  esac
+}
+
+mark_seen() {
+  SEEN+="$1"$'\n'
+}
+
+render_template() {
+  local src="$1"
+  local dst="$2"
+  local line
+  : > "$dst"
+  while IFS= read -r line || [ -n "$line" ]; do
+    printf '%s\n' "${line//\{\{PROJECT_NAME\}\}/$PROJECT_NAME}" >> "$dst"
+  done < "$src"
+  [ -x "$src" ] && chmod +x "$dst" || true
+}
+
+log_detail() {
+  if [ "$VERBOSE" -eq 1 ] || [ "$DRY_RUN" -eq 1 ]; then
+    echo "$@"
+  fi
+}
+
+merge_gitignore() {
+  local src="$1"
+  local dst="$TARGET_ABS/.gitignore"
+
+  if [ ! -f "$dst" ]; then
+    if is_seen ".gitignore"; then
+      return
+    fi
+    mark_seen ".gitignore"
+    if [ "$DRY_RUN" -eq 0 ]; then
+      cp -p "$src" "$dst"
+    fi
+    log_detail "  copy   .gitignore"
+    COPIED+=(".gitignore")
+    return
+  fi
+
+  local missing=()
+  while IFS= read -r line || [ -n "$line" ]; do
+    [ -z "$line" ] && continue
+    case "$line" in \#*) continue ;; esac
+    if ! grep -Fqx "$line" "$dst"; then
+      missing+=("$line")
+    fi
+  done < "$src"
+
+  if [ "${#missing[@]}" -eq 0 ]; then
+    if ! is_seen ".gitignore"; then
+      mark_seen ".gitignore"
+      SKIPPED+=(".gitignore")
+      log_detail "  skip   .gitignore (all template entries already present)"
+    fi
+    return
+  fi
+
+  mark_seen ".gitignore"
+  if [ "$DRY_RUN" -eq 0 ]; then
+    {
+      if [ -s "$dst" ] && [ -n "$(tail -c 1 "$dst")" ]; then
+        echo ""
+      fi
+      echo ""
+      echo "# mise-env"
+      for entry in "${missing[@]}"; do
+        echo "$entry"
+      done
+    } >> "$dst"
+  fi
+  log_detail "  merge  .gitignore (+${#missing[@]} entries)"
+  MERGED+=(".gitignore")
+}
+
+apply_entry() {
+  local src="$1"
+  local rel="$2"
+
+  # Never copy the template manifest itself into the target project
+  if [ "$rel" = "$MANIFEST_NAME" ]; then
+    return
+  fi
+
+  local is_tmpl=0
+  local dst_rel="$rel"
+
+  if [[ "$rel" == *.tmpl ]]; then
+    is_tmpl=1
+    dst_rel="${rel%.tmpl}"
+  fi
+
+  if [ "$dst_rel" = ".gitignore" ]; then
+    merge_gitignore "$src"
+    return
+  fi
+
+  if is_seen "$dst_rel"; then
+    return
+  fi
+  mark_seen "$dst_rel"
+
+  local dst="$TARGET_ABS/$dst_rel"
+  if [ -e "$dst" ] || [ -L "$dst" ]; then
+    if [ "$FORCE" -eq 0 ]; then
+      SKIPPED+=("$dst_rel")
+      log_detail "  skip   $dst_rel (already exists)"
+      return
+    fi
+  fi
+
+  if [ -L "$src" ]; then
+    local link_target
+    link_target="$(readlink "$src")"
+    if [ "$DRY_RUN" -eq 0 ]; then
+      mkdir -p "$(dirname "$dst")"
+      rm -rf "$dst"
+      ln -s "$link_target" "$dst"
+    fi
+    log_detail "  link   $dst_rel -> $link_target"
+  elif [ "$is_tmpl" -eq 1 ]; then
+    if [ "$DRY_RUN" -eq 0 ]; then
+      mkdir -p "$(dirname "$dst")"
+      render_template "$src" "$dst"
+    fi
+    log_detail "  render $dst_rel"
+  else
+    if [ "$DRY_RUN" -eq 0 ]; then
+      mkdir -p "$(dirname "$dst")"
+      cp -p "$src" "$dst"
+    fi
+    log_detail "  copy   $dst_rel"
+  fi
+  COPIED+=("$dst_rel")
+}
+
+apply_layer() {
+  local root="$1"
+  local src rel
+  while IFS= read -r src; do
+    rel="${src#"$root"/}"
+    apply_entry "$src" "$rel"
+  done < <(find "$root" -path "$root/.git" -prune -o \( -type f -o -type l \) -print | sort)
+}
+
+# Format chain display string
+chain_display=""
+for label in "${LAYER_LABELS[@]}"; do
+  chain_display="${chain_display:+$chain_display -> }$label"
+done
+if [ "${#LAYER_DIRS[@]}" -eq 1 ] && [ "$FROM" != "base" ]; then
+  chain_display="$chain_display (standalone)"
+fi
+
+echo "Applying template to: $TARGET_ABS"
+echo "Chain: $chain_display"
+[ "$DRY_RUN" -eq 1 ] && echo "Mode: dry-run (no files will be modified)"
+
+for ((i = 0; i < ${#LAYER_DIRS[@]}; i++)); do
+  log_detail ""
+  log_detail "[${LAYER_LABELS[$i]}]"
+  apply_layer "${LAYER_DIRS[$i]}"
+done
+
+if [ "$GIT_INIT" -eq 1 ] && [ ! -d "$TARGET_ABS/.git" ]; then
+  if [ "$DRY_RUN" -eq 0 ]; then
+    git -C "$TARGET_ABS" init -q
+  fi
+  log_detail ""
+  log_detail "  exec   git init"
+fi
+
+echo ""
+echo "Summary: ${#COPIED[@]} created/copied, ${#MERGED[@]} merged, ${#SKIPPED[@]} skipped."
+
+if [ "${#SKIPPED[@]}" -gt 0 ]; then
+  echo ""
+  echo "Skipped existing files (review/merge manually if needed):"
+  for rel in "${SKIPPED[@]}"; do
+    echo "  - $rel"
+  done
+fi
+
+if [ "${#EXEC_ARGS[@]}" -gt 0 ]; then
+  echo ""
+  if [ "$DRY_RUN" -eq 1 ]; then
+    echo "[dry-run] exec via mise: ${EXEC_ARGS[*]}"
+  else
+    echo "Running via mise: ${EXEC_ARGS[*]}"
+    _mise_bin="$(command -v mise || true)"
+    if [ -z "$_mise_bin" ] && [ -x "$TARGET_ABS/bin/mise" ]; then
+      _mise_bin="$TARGET_ABS/bin/mise"
+    fi
+    if [ -n "$_mise_bin" ]; then
+      (
+        cd "$TARGET_ABS"
+        "$_mise_bin" trust -q -a
+        "$_mise_bin" install
+        "$_mise_bin" exec -- "${EXEC_ARGS[@]}"
+      )
+    else
+      (
+        cd "$TARGET_ABS"
+        "${EXEC_ARGS[@]}"
+      )
+    fi
+  fi
+fi
+
+if [ "$DRY_RUN" -eq 0 ]; then
+  echo ""
+  echo "Next steps:"
+  echo "  cd \"$TARGET_ABS\""
+  if [ -f "$TARGET_ABS/bin/activate" ]; then
+    echo "  source bin/activate"
+    echo "  mise run bootstrap"
+  fi
+fi

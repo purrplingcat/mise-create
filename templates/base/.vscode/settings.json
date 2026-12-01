@@ -1,0 +1,73 @@
+{
+  // Mise integration (hverlin.mise-vscode)
+  "mise.enable": true,
+  "mise.configureExtensionsAutomatically": true,
+  "mise.configureExtensionsIncludeGlobalTools": false,
+  "mise.configureExtensionsUseSymLinks": true,
+
+  // File associations
+  "files.associations": {
+    "justfile": "just",
+    "*.just": "just"
+  },
+
+  // Keep generated mise-vscode tool symlinks out of watchers and search
+  "files.watcherExclude": {
+    "**/.vscode/mise-tools/**": true
+  },
+  "search.exclude": {
+    "**/.vscode/mise-tools": true
+  },
+
+  // Windows terminals don't run bin/activate, so expose bin/mise.cmd fallback via PATH
+  "terminal.integrated.env.windows": {
+    "PATH": "${env:PATH};${workspaceFolder}\\bin"
+  },
+
+  // Auto-source bin/activate in new interactive terminals (keep clean shells for tasks.json)
+  "terminal.integrated.defaultProfile.linux": "mise (bash)",
+  "terminal.integrated.defaultProfile.osx": "mise (zsh)",
+  "terminal.integrated.automationProfile.linux": {
+    "path": "bash"
+  },
+  "terminal.integrated.automationProfile.osx": {
+    "path": "zsh"
+  },
+
+  "terminal.integrated.profiles.linux": {
+    "mise (bash)": {
+      "path": "bash",
+      "args": [
+        "-c",
+        "exec bash --rcfile <(printf '[ -f ~/.bashrc ] && source ~/.bashrc\\nsource %q\\n' \"${workspaceFolder}/bin/activate\")"
+      ],
+      "icon": "terminal-bash"
+    },
+    "mise (zsh)": {
+      "path": "bash",
+      "args": [
+        "-c",
+        "d=$(mktemp -d); orig=\"${ZDOTDIR:-}\"; dir=\"${orig:-$HOME}\"; printf '[ -f %q ] && source %q\\n' \"$dir/.zshenv\" \"$dir/.zshenv\" > \"$d/.zshenv\"; printf 'rm -rf %q; if [ -n %q ]; then export ZDOTDIR=%q; else unset ZDOTDIR; fi; [ -f %q ] && source %q; source %q\\n' \"$d\" \"$orig\" \"$orig\" \"$dir/.zshrc\" \"$dir/.zshrc\" \"${workspaceFolder}/bin/activate\" > \"$d/.zshrc\"; exec env ZDOTDIR=\"$d\" zsh -i"
+      ],
+      "icon": "terminal-bash"
+    }
+  },
+  "terminal.integrated.profiles.osx": {
+    "mise (zsh)": {
+      "path": "bash",
+      "args": [
+        "-c",
+        "d=$(mktemp -d); orig=\"${ZDOTDIR:-}\"; dir=\"${orig:-$HOME}\"; printf '[ -f %q ] && source %q\\n' \"$dir/.zshenv\" \"$dir/.zshenv\" > \"$d/.zshenv\"; printf '[ -f %q ] && source %q\\n' \"$dir/.zprofile\" \"$dir/.zprofile\" > \"$d/.zprofile\"; printf 'rm -rf %q; if [ -n %q ]; then export ZDOTDIR=%q; else unset ZDOTDIR; fi; [ -f %q ] && source %q; source %q\\n' \"$d\" \"$orig\" \"$orig\" \"$dir/.zshrc\" \"$dir/.zshrc\" \"${workspaceFolder}/bin/activate\" > \"$d/.zshrc\"; exec env ZDOTDIR=\"$d\" zsh -l -i"
+      ],
+      "icon": "terminal-bash"
+    },
+    "mise (bash)": {
+      "path": "bash",
+      "args": [
+        "-c",
+        "exec bash --rcfile <(printf '[ -f ~/.bashrc ] && source ~/.bashrc\\nsource %q\\n' \"${workspaceFolder}/bin/activate\")"
+      ],
+      "icon": "terminal-bash"
+    }
+  }
+}

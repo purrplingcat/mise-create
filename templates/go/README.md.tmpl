@@ -1,0 +1,34 @@
+# {{PROJECT_NAME}}
+
+Go project managed with [mise](https://mise.jdx.dev/) and [just](https://just.systems/).
+
+## Quick Start
+
+```bash
+# Activate environment (Linux / macOS)
+source bin/activate
+mise run bootstrap
+```
+
+Without shell activation (or on CI / Windows):
+
+```bash
+./bin/mise install && ./bin/mise run bootstrap          # Linux / macOS
+.\bin\mise.cmd install; .\bin\mise.cmd run bootstrap    # Windows
+```
+
+## Common Commands
+
+| Command | Description |
+| --- | --- |
+| `just` | List available recipes |
+| `just setup` | Download Go module dependencies (`go mod download`) |
+| `just dev` | Run the application (`go run ./...`) |
+| `just test` | Run tests with race detector (`go test -race ./...`) |
+| `just lint` | Run static checks (`go vet ./...`) |
+| `just build` | Build binary to `dist/app` |
+
+## Configuration
+
+- Put local environment variables and secrets in `.env` and personal overrides in `mise.local.toml` (both gitignored).
+- Agent instructions live in [AGENTS.md](AGENTS.md) and [.agents/skills/mise-env/SKILL.md](.agents/skills/mise-env/SKILL.md).

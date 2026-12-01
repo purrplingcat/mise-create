@@ -1,0 +1,20 @@
+set windows-shell := ["powershell.exe", "-NoLogo", "-Command"]
+
+_default:
+    @just --list
+
+# Prepare & install project dependencies
+setup:
+    @echo "TODO: install project dependencies"
+
+# Run the development environment
+dev:
+    @echo "TODO: start dev server"
+
+# Run tests
+test:
+    @echo "TODO: run tests"
+
+# Build the project
+build:
+    @echo "TODO: build project {{ env('MISE_ENV', 'default') }}"

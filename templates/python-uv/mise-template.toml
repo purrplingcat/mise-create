@@ -1,0 +1,2 @@
+extends = "base"
+description = "Python 3.13 + uv with automatic .venv"

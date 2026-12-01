@@ -1,0 +1,13 @@
+[env]
+MISE_ENV = "dev"
+NODE_ENV = "development"
+
+[tools]
+just = "1.59.0"
+node = "22"
+yarn = "4"
+
+[tasks.bootstrap]
+description = "Prepare & install Nuxt dependencies"
+run = "just setup"
+alias = ["s", "setup"]

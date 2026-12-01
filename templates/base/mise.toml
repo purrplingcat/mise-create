@@ -1,0 +1,10 @@
+[env]
+MISE_ENV = "dev"
+
+[tools]
+just = "latest"
+
+[tasks.bootstrap]
+description = "Prepare & install project dependencies"
+run = "just setup"
+alias = ["s", "setup"]

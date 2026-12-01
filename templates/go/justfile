@@ -1,0 +1,25 @@
+set windows-shell := ["powershell.exe", "-NoLogo", "-Command"]
+
+_default:
+    @just --list
+
+# Download Go module dependencies
+setup:
+    go mod download
+
+# Run the application in development
+dev:
+    go run ./...
+
+# Run tests with race detector
+test:
+    go test -race ./...
+
+# Run static checks
+lint:
+    go vet ./...
+
+# Build the project binary
+build:
+    @echo "Building Go project for MISE_ENV={{ env('MISE_ENV', 'default') }}"
+    go build -o dist/app ./...

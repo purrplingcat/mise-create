@@ -1,0 +1,13 @@
+[env]
+MISE_ENV = "dev"
+_.python.venv = { path = ".venv", create = true }
+
+[tools]
+just = "1.59.0"
+python = "3.13"
+uv = "latest"
+
+[tasks.bootstrap]
+description = "Prepare & install project dependencies"
+run = "just setup"
+alias = ["s", "setup"]

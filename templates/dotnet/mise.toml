@@ -1,0 +1,14 @@
+[env]
+MISE_ENV = "dev"
+ASPNETCORE_ENVIRONMENT = "Development"
+DOTNET_CLI_TELEMETRY_OPTOUT = "1"
+DOTNET_NOLOGO = "1"
+
+[tools]
+just = "1.59.0"
+dotnet = "9"
+
+[tasks.bootstrap]
+description = "Restore .NET dependencies and local tools"
+run = "just setup"
+alias = ["s", "setup"]

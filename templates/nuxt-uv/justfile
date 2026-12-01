@@ -1,0 +1,49 @@
+set windows-shell := ["powershell.exe", "-NoLogo", "-Command"]
+
+_default:
+    @just --list
+
+# Install both frontend and backend dependencies
+setup: setup-frontend setup-backend
+
+# Install Nuxt frontend dependencies
+setup-frontend:
+    yarn --cwd frontend install
+
+# Install Python backend dependencies
+setup-backend:
+    uv sync --directory backend
+
+# Run frontend and backend dev servers in parallel via mise
+dev:
+    mise run dev
+
+# Run only the Nuxt frontend dev server
+dev-frontend:
+    yarn --cwd frontend dev
+
+# Run only the Python backend dev server (adjust module/app entrypoint as needed)
+dev-backend:
+    uv run --directory backend uvicorn app.main:app --reload --port {{ env('BACKEND_PORT', '8000') }}
+
+# Run both frontend and backend test suites
+test: test-frontend test-backend
+
+# Run Nuxt frontend tests
+test-frontend:
+    yarn --cwd frontend test
+
+# Run Python backend tests
+test-backend:
+    uv run --directory backend pytest
+
+# Run linters across frontend and backend
+lint:
+    yarn --cwd frontend lint
+    uv run --directory backend ruff check .
+
+# Build frontend and backend for the active MISE_ENV
+build:
+    @echo "Building fullstack project for MISE_ENV={{ env('MISE_ENV', 'default') }}"
+    yarn --cwd frontend build
+    uv build --directory backend

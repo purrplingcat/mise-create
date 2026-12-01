@@ -1,0 +1,119 @@
+{
+  "version": "2.0.0",
+  "linux": {
+    "options": {
+      "env": {
+        "PATH": "${env:PATH}:${workspaceFolder}/bin"
+      }
+    }
+  },
+  "osx": {
+    "options": {
+      "env": {
+        "PATH": "${env:PATH}:${workspaceFolder}/bin"
+      }
+    }
+  },
+  "windows": {
+    "options": {
+      "env": {
+        "PATH": "${env:PATH};${workspaceFolder}\\bin"
+      }
+    }
+  },
+  "tasks": [
+    {
+      "label": "mise: trust",
+      "type": "shell",
+      "command": "mise",
+      "args": ["trust", "-q", "-a"],
+      "problemMatcher": [],
+      "presentation": {
+        "reveal": "silent",
+        "panel": "shared"
+      }
+    },
+    {
+      "label": "mise: install tools",
+      "type": "shell",
+      "command": "mise",
+      "args": ["install"],
+      "dependsOn": ["mise: trust"],
+      "problemMatcher": [],
+      "presentation": {
+        "reveal": "always",
+        "panel": "shared"
+      }
+    },
+    {
+      "label": "bootstrap",
+      "detail": "Trust config, install mise tools, and run project setup",
+      "type": "shell",
+      "command": "mise",
+      "args": ["run", "bootstrap"],
+      "dependsOn": ["mise: install tools"],
+      "dependsOrder": "sequence",
+      "problemMatcher": [],
+      "presentation": {
+        "reveal": "always",
+        "panel": "shared"
+      }
+    },
+    {
+      "label": "dev",
+      "detail": "Start the development environment (just dev)",
+      "type": "shell",
+      "command": "mise",
+      "args": ["exec", "--", "just", "dev"],
+      "problemMatcher": [],
+      "presentation": {
+        "reveal": "always",
+        "panel": "dedicated"
+      }
+    },
+    {
+      "label": "test",
+      "detail": "Run tests (just test)",
+      "type": "shell",
+      "command": "mise",
+      "args": ["exec", "--", "just", "test"],
+      "group": {
+        "kind": "test",
+        "isDefault": true
+      },
+      "problemMatcher": [],
+      "presentation": {
+        "reveal": "always",
+        "panel": "shared"
+      }
+    },
+    {
+      "label": "build",
+      "detail": "Build the project (just build)",
+      "type": "shell",
+      "command": "mise",
+      "args": ["exec", "--", "just", "build"],
+      "group": {
+        "kind": "build",
+        "isDefault": true
+      },
+      "problemMatcher": [],
+      "presentation": {
+        "reveal": "always",
+        "panel": "shared"
+      }
+    },
+    {
+      "label": "mise: doctor",
+      "detail": "Inspect mise environment and configuration",
+      "type": "shell",
+      "command": "mise",
+      "args": ["doctor"],
+      "problemMatcher": [],
+      "presentation": {
+        "reveal": "always",
+        "panel": "shared"
+      }
+    }
+  ]
+}

@@ -1,0 +1,34 @@
+# {{PROJECT_NAME}}
+
+Project environment managed with [mise](https://mise.jdx.dev/) and [just](https://just.systems/).
+
+## Quick Start
+
+```bash
+# Activate environment (Linux / macOS)
+source bin/activate
+mise run bootstrap
+```
+
+Without shell activation (or on CI / Windows):
+
+```bash
+./bin/mise install && ./bin/mise run bootstrap          # Linux / macOS
+.\bin\mise.cmd install; .\bin\mise.cmd run bootstrap    # Windows
+```
+
+## Common Commands
+
+| Command | Description |
+| --- | --- |
+| `just` | List available recipes |
+| `just setup` | Install project dependencies (`mise run bootstrap`) |
+| `just dev` | Start the development environment |
+| `just test` | Run tests |
+| `just build` | Build for the active `MISE_ENV` |
+
+## Configuration
+
+- Put local environment variables and secrets in `.env` (gitignored, loaded automatically by `mise`).
+- Put personal tool/env overrides in `mise.local.toml` (gitignored).
+- Agent instructions and workflows live in [AGENTS.md](AGENTS.md) and [.agents/skills/mise-env/SKILL.md](.agents/skills/mise-env/SKILL.md).

@@ -1,0 +1,34 @@
+# {{PROJECT_NAME}}
+
+Node.js + Yarn project managed with [mise](https://mise.jdx.dev/) and [just](https://just.systems/).
+
+## Quick Start
+
+```bash
+# Activate environment (Linux / macOS)
+source bin/activate
+mise run bootstrap
+```
+
+Without shell activation (or on CI / Windows):
+
+```bash
+./bin/mise install && ./bin/mise run bootstrap          # Linux / macOS
+.\bin\mise.cmd install; .\bin\mise.cmd run bootstrap    # Windows
+```
+
+## Common Commands
+
+| Command | Description |
+| --- | --- |
+| `just` | List available recipes |
+| `just setup` | Install dependencies (`yarn install`) |
+| `just dev` | Start the development server (`yarn dev`) |
+| `just test` | Run tests (`yarn test`) |
+| `just lint` | Run linter and typechecks (`yarn lint`) |
+| `just build` | Build for active `MISE_ENV` (`MISE_ENV=prod just build` sets `NODE_ENV=production`) |
+
+## Configuration
+
+- Put local environment variables and secrets in `.env` and personal overrides in `mise.local.toml` (both gitignored).
+- Agent instructions live in [AGENTS.md](AGENTS.md) and [.agents/skills/mise-env/SKILL.md](.agents/skills/mise-env/SKILL.md).

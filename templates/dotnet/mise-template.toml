@@ -1,0 +1,2 @@
+extends = "base"
+description = ".NET 9 SDK (restore, watch, test, format, Debug/Release build)"

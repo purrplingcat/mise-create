@@ -1,0 +1,2 @@
+extends = "base"
+description = "Nuxt + Node.js 22 + Yarn 4 (prepare, dev, typecheck, build, preview)"

@@ -1,0 +1,25 @@
+set windows-shell := ["powershell.exe", "-NoLogo", "-Command"]
+
+_default:
+    @just --list
+
+# Prepare & install project dependencies
+setup:
+    uv sync
+
+# Run the development environment
+dev:
+    uv run python -m app
+
+# Run tests
+test:
+    uv run pytest
+
+# Run linter and formatter checks
+lint:
+    uv run ruff check .
+
+# Build the package
+build:
+    @echo "Building for MISE_ENV={{ env('MISE_ENV', 'default') }}"
+    uv build

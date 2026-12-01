@@ -1,0 +1,25 @@
+set windows-shell := ["powershell.exe", "-NoLogo", "-Command"]
+
+_default:
+    @just --list
+
+# Prepare & install project dependencies
+setup:
+    yarn install
+
+# Run the development server
+dev:
+    yarn dev
+
+# Run tests
+test:
+    yarn test
+
+# Run linter and typechecks
+lint:
+    yarn lint
+
+# Build the project for the active MISE_ENV
+build:
+    @echo "Building for MISE_ENV={{ env('MISE_ENV', 'default') }} (NODE_ENV={{ env('NODE_ENV', 'development') }})"
+    yarn build

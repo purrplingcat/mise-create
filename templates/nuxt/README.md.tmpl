@@ -1,0 +1,37 @@
+# {{PROJECT_NAME}}
+
+Nuxt application managed with [mise](https://mise.jdx.dev/) and [just](https://just.systems/).
+
+## Quick Start
+
+```bash
+# Activate environment (Linux / macOS)
+source bin/activate
+mise run bootstrap
+```
+
+Without shell activation (or on CI / Windows):
+
+```bash
+./bin/mise install && ./bin/mise run bootstrap          # Linux / macOS
+.\bin\mise.cmd install; .\bin\mise.cmd run bootstrap    # Windows
+```
+
+## Common Commands
+
+| Command | Description |
+| --- | --- |
+| `just` | List available recipes |
+| `just setup` | Install dependencies and run `yarn nuxt prepare` |
+| `just prepare` | Regenerate `.nuxt/` types and config |
+| `just dev` | Start the Nuxt dev server (`yarn dev`) |
+| `just test` | Run tests (`yarn test`) |
+| `just lint` | Run linter (`yarn lint`) |
+| `just typecheck` | Run Nuxt TypeScript typecheck |
+| `just build` | Build for active `MISE_ENV` (`MISE_ENV=prod just build` for production) |
+| `just preview` | Preview the production build locally |
+
+## Configuration
+
+- Put local environment variables (`NUXT_PUBLIC_*`, secrets) in `.env` and personal overrides in `mise.local.toml` (both gitignored).
+- Agent instructions live in [AGENTS.md](AGENTS.md) and [.agents/skills/mise-env/SKILL.md](.agents/skills/mise-env/SKILL.md).

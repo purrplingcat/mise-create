@@ -1,0 +1,28 @@
+#!/usr/bin/env bash
+
+_dir="$(cd "$(dirname "${BASH_SOURCE[0]:-$0}")" && pwd)"
+_mise="$(command -v mise)" || _mise="$_dir/mise"
+
+# Trust the local mise configuration
+$_mise trust -q -a 
+
+# Install missing project tools
+if [ -n "$("$_mise" ls --current --missing 2>/dev/null)" ]; then
+  "$_mise" install
+fi
+
+# Activate the project environment
+if [ -z "${MISE_SHELL:-}" ]; then
+  eval "$("$_mise" activate "${ZSH_VERSION:+zsh}${BASH_VERSION:+bash}")"
+fi
+
+# Hook the environment variables for the project
+eval "$("$_mise" hook-env)"
+
+# Customize the shell prompt with project information
+if [[ "$PS1" != *'PROMPT_PROJECT'* ]]; then
+  [ -n "${ZSH_VERSION:-}" ] && setopt PROMPT_SUBST
+  PS1='${PROMPT_PROJECT:+[$PROMPT_PROJECT${PROMPT_MISE_ENV:+:$PROMPT_MISE_ENV}] }'"$PS1"
+fi
+
+unset _dir _mise

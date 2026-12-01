@@ -1,0 +1,2 @@
+extends = "base"
+description = "Go 1.24 (go mod, run, test -race, vet, build)"

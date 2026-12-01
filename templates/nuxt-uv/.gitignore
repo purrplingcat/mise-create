@@ -1,0 +1,15 @@
+node_modules/
+.yarn/
+.nuxt/
+.output/
+.nitro/
+.data/
+
+.venv/
+__pycache__/
+*.pyc
+*.pyo
+*.pyd
+dist/
+.pytest_cache/
+.ruff_cache/

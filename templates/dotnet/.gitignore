@@ -1,0 +1,8 @@
+# .NET build artifacts (keep root /bin/ tracked for mise-env scripts)
+**/bin/Debug/
+**/bin/Release/
+**/obj/
+*.user
+*.suo
+.vs/
+TestResults/

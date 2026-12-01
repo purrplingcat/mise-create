@@ -1,0 +1,40 @@
+# {{PROJECT_NAME}}
+
+.NET project managed with [mise](https://mise.jdx.dev/) and [just](https://just.systems/).
+
+## Quick Start
+
+```bash
+# Activate environment (Linux / macOS)
+source bin/activate
+mise run bootstrap
+```
+
+Without shell activation (or on Windows / CI):
+
+```powershell
+.\bin\mise.cmd install; .\bin\mise.cmd run bootstrap    # Windows
+```
+
+```bash
+./bin/mise install && ./bin/mise run bootstrap          # Linux / macOS
+```
+
+## Common Commands
+
+| Command | Description |
+| --- | --- |
+| `just` | List available recipes |
+| `just setup` | Restore NuGet packages (`dotnet restore`) |
+| `just tools` | Restore local .NET CLI tools (`.config/dotnet-tools.json`) |
+| `just dev` | Run with hot reload (`dotnet watch run`) |
+| `just test` | Run tests (`dotnet test`) |
+| `just lint` | Verify code formatting (`dotnet format --verify-no-changes`) |
+| `just build` | Build (`Debug` for `MISE_ENV=dev`, `Release` for `MISE_ENV=prod`) |
+| `just clean` | Clean build artifacts (`dotnet clean`) |
+
+## Configuration
+
+- `mise.prod.toml` sets `ASPNETCORE_ENVIRONMENT=Production` when running with `MISE_ENV=prod`.
+- Put local secrets and connection strings in `.env` and personal overrides in `mise.local.toml` (both gitignored).
+- Agent instructions live in [AGENTS.md](AGENTS.md) and [.agents/skills/mise-env/SKILL.md](.agents/skills/mise-env/SKILL.md).
